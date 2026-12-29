@@ -1,0 +1,23 @@
+
+# Secrets
+.env
+.streamlit/secrets.toml
+
+# Private database and data
+data/*.db
+data/*.sqlite
+data/private/
+data/resumes/
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.env/
+
+# Generated files
+*.pdf
+*.docx
+
+# System
+.DS_Store
