@@ -1,4 +1,10 @@
+
 streamlit
 google-genai
-gTTS
+groq
+python-docx
 reportlab
+pypdf
+python-dotenv
+gTTS
+
