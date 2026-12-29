@@ -1,4 +1,3 @@
-
 from google.genai import types
 from src.ai.gemini_provider import get_gemini_client
 
@@ -10,7 +9,7 @@ def transcribe_audio(
 ):
     """
     Convert voice recordings into text using Gemini.
-    Supports Tamil, English and mixed Tamil-English where possible.
+    Supports Tamil, English and mixed Tamil-English.
     """
 
     if not audio_bytes:
@@ -34,7 +33,7 @@ def transcribe_audio(
     """
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=[
             types.Part.from_bytes(
                 data=audio_bytes,
@@ -50,3 +49,4 @@ def transcribe_audio(
         )
 
     return response.text.strip()
+    
