@@ -1,174 +1,186 @@
 
+
 import hashlib
 import streamlit as st
 
 from src.ai.ai_manager import ask_aina
 from src.memory.profile_manager import get_profile
 from src.voice.speech_to_text import transcribe_audio
-from src.voice.text_to_speech import generate_speech
+from src.voice.text_to_speech import convert_text_to_speech
 
+
+st.set_page_config(
+    page_title="Chat with AINA",
+    page_icon="🤖",
+    layout="wide"
+)
 
 st.title("💬 Chat with AINA")
-st.caption("Your personal AI assistant — Chat, Speak and Listen")
+st.caption("Your personal AI career assistant")
 
-# --------------------------------------------------
-# 1. SESSION STATE
-# --------------------------------------------------
+# -----------------------------
+# SESSION STATE
+# -----------------------------
 
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
-if "last_voice_hash" not in st.session_state:
-    st.session_state.last_voice_hash = None
+if "last_audio_hash" not in st.session_state:
+    st.session_state.last_audio_hash = None
+
+if "aina_audio" not in st.session_state:
+    st.session_state.aina_audio = None
+
+if "voice_language" not in st.session_state:
+    st.session_state.voice_language = "Tamil"
 
 
-# --------------------------------------------------
-# 2. VOICE SETTINGS
-# --------------------------------------------------
+# -----------------------------
+# LANGUAGE SELECTION
+# -----------------------------
 
-st.subheader("🎙️ Talk with AINA")
+st.subheader("🎙️ Voice Settings")
 
 voice_language = st.selectbox(
     "Choose AINA's speaking language",
     ["Tamil", "English"],
-    key="aina_voice_language"
+    index=0 if st.session_state.voice_language == "Tamil" else 1
 )
 
-voice_enabled = st.toggle(
-    "AINA should speak its answers",
-    value=True
-)
-
-st.caption(
-    "You can speak in Tamil, English or mixed Tamil-English. "
-    "Choose Tamil or English for AINA's spoken replies."
-)
+st.session_state.voice_language = voice_language
 
 
-# --------------------------------------------------
-# 3. DISPLAY CHAT HISTORY
-# --------------------------------------------------
+# -----------------------------
+# DISPLAY CHAT HISTORY
+# -----------------------------
 
 for message in st.session_state.chat_history:
 
     with st.chat_message(message["role"]):
-
         st.write(message["content"])
 
-        if message["role"] == "assistant":
-
-            if message.get("provider"):
-                st.caption(f"AI provider: {message['provider']}")
-
-            if message.get("audio"):
-                st.audio(
-                    message["audio"],
-                    format="audio/mp3"
-                )
+        if message["role"] == "assistant" and message.get("provider"):
+            st.caption(f"AI provider: {message['provider']}")
 
 
-# --------------------------------------------------
-# 4. FUNCTION TO CHAT WITH AINA
-# --------------------------------------------------
+# -----------------------------
+# CHAT FUNCTION
+# -----------------------------
 
-def chat_with_aina(user_message):
+def chat_with_aina(user_input):
+
+    if not user_input or not user_input.strip():
+        return
 
     st.session_state.chat_history.append({
         "role": "user",
-        "content": user_message
+        "content": user_input
     })
 
-    profile = get_profile()
+    with st.chat_message("user"):
+        st.write(user_input)
 
-    context = f"""
+    try:
+        profile = get_profile()
+
+        conversation_history = ""
+
+        for message in st.session_state.chat_history[:-1]:
+            conversation_history += (
+                f"{message['role'].upper()}: "
+                f"{message['content']}\n"
+            )
+
+        language_instruction = (
+            "Reply in Tamil. Use natural, simple Tamil."
+            if st.session_state.voice_language == "Tamil"
+            else "Reply in English using clear, simple language."
+        )
+
+        prompt = f"""
 You are AINA AI, a personal AI career assistant.
 
-User profile:
+Your purpose:
+- Help with career development.
+- Help with resumes and job applications.
+- Explain AI and automation concepts.
+- Help the user understand technical topics.
+- Support natural conversations.
+
+USER PROFILE:
 {profile}
 
-Your responsibilities:
-- Help with resumes and job applications.
-- Explain AI, automation and technical topics.
-- Help with career planning and interview preparation.
-- Answer general questions naturally.
+CONVERSATION HISTORY:
+{conversation_history}
 
-Language instructions:
-- Respond in the same language as the user.
-- Support Tamil, English and mixed Tamil-English.
-- Keep answers clear and friendly.
+LANGUAGE INSTRUCTION:
+{language_instruction}
 
-Important rules:
-- Never invent qualifications or experience.
-- Use the user's profile when relevant.
-- Do not claim to have completed actions you have not performed.
-- Be helpful and conversational.
+IMPORTANT RULES:
+- Support Tamil and English conversations.
+- Understand mixed Tamil-English (Tanglish) where possible.
+- Never invent qualifications, skills or work experience.
+- Give beginner-friendly explanations.
+- Be friendly, helpful and professional.
+- Keep answers clear and easy to understand.
 
-Conversation history:
+CURRENT USER MESSAGE:
+{user_input}
 """
 
-    # Include previous conversation messages
-    for message in st.session_state.chat_history[:-1]:
-        context += f"\n{message['role']}: {message['content']}"
+        with st.chat_message("assistant"):
 
-    context += f"\nUser: {user_message}\nAINA:"
-
-    with st.chat_message("user"):
-        st.write(user_message)
-
-    with st.chat_message("assistant"):
-
-        try:
             with st.spinner("AINA is thinking..."):
 
-                answer, provider = ask_aina(context)
+                answer, provider = ask_aina(prompt)
 
-            if not answer or not answer.strip():
-                raise ValueError("AINA returned an empty response.")
+            if not answer:
+                raise RuntimeError("AINA returned an empty response.")
 
             st.write(answer)
             st.caption(f"AI provider: {provider}")
-
-            # Generate spoken answer
-            audio_bytes = None
-
-            if voice_enabled:
-
-                try:
-                    with st.spinner("AINA is preparing its voice..."):
-
-                        audio_bytes = generate_speech(
-                            answer,
-                            language=voice_language
-                        )
-
-                    if audio_bytes:
-                        st.audio(
-                            audio_bytes,
-                            format="audio/mp3"
-                        )
-
-                except Exception as voice_error:
-                    st.warning(
-                        "AINA answered in text, but voice playback "
-                        f"could not be generated: {voice_error}"
-                    )
 
             # Save assistant response
             st.session_state.chat_history.append({
                 "role": "assistant",
                 "content": answer,
-                "provider": provider,
-                "audio": audio_bytes
+                "provider": provider
             })
 
-        except Exception as error:
+            # Generate AINA's spoken response
+            try:
+                with st.spinner("AINA is preparing her voice..."):
 
-            st.error(f"AI connection error: {error}")
+                    audio_bytes = convert_text_to_speech(
+                        answer,
+                        language=st.session_state.voice_language
+                    )
+
+                st.session_state.aina_audio = audio_bytes
+
+                st.audio(
+                    audio_bytes,
+                    format="audio/mp3"
+                )
+
+                st.caption("🔊 AINA's voice response")
+
+            except Exception as voice_error:
+                st.warning(
+                    f"Text response is ready, but voice generation failed: {voice_error}"
+                )
+
+    except Exception as error:
+
+        st.error(f"AINA connection error: {error}")
 
 
-# --------------------------------------------------
-# 5. TEXT INPUT
-# --------------------------------------------------
+# -----------------------------
+# TEXT CHAT
+# -----------------------------
+
+st.divider()
+st.subheader("💬 Send a Text Message")
 
 user_input = st.chat_input(
     "Type your message to AINA..."
@@ -178,56 +190,83 @@ if user_input:
     chat_with_aina(user_input)
 
 
-# --------------------------------------------------
-# 6. VOICE INPUT
-# --------------------------------------------------
+# -----------------------------
+# VOICE CHAT
+# -----------------------------
 
 st.divider()
+st.subheader("🎤 Talk to AINA")
 
-st.subheader("🎤 Speak to AINA")
+st.write(
+    "Record your message in Tamil or English. "
+    "AINA will understand your voice and reply with text and speech."
+)
 
 audio_file = st.audio_input(
-    "Record your voice message",
-    key="aina_microphone"
+    "Record your voice message"
 )
 
 if audio_file is not None:
 
-    audio_bytes = audio_file.getvalue()
+    st.audio(audio_file)
 
-    # Avoid processing the same recording repeatedly
-    audio_hash = hashlib.sha256(audio_bytes).hexdigest()
+    if st.button(
+        "🚀 Send Voice Message to AINA",
+        use_container_width=True
+    ):
 
-    if audio_hash != st.session_state.last_voice_hash:
+        audio_bytes = audio_file.getvalue()
 
-        st.audio(audio_bytes, format=audio_file.type or "audio/wav")
+        audio_hash = hashlib.sha256(
+            audio_bytes
+        ).hexdigest()
 
-        if st.button("Send Voice Message to AINA"):
+        if audio_hash == st.session_state.last_audio_hash:
+
+            st.info("This voice message has already been processed.")
+
+        else:
 
             try:
                 with st.spinner("AINA is listening..."):
 
-                    recognized_text = transcribe_audio(
+                    transcript = transcribe_audio(
                         audio_bytes,
                         mime_type=audio_file.type or "audio/wav",
-                        language=voice_language
+                        language=st.session_state.voice_language
                     )
 
-                if not recognized_text.strip():
-                    st.warning("AINA could not understand your recording.")
+                if not transcript.strip():
+                    raise RuntimeError(
+                        "AINA could not recognize your speech."
+                    )
 
-                else:
-                    st.session_state.last_voice_hash = audio_hash
+                st.success("AINA understood your message!")
 
-                    st.success("AINA understood your voice!")
+                st.write("**Your voice message:**")
+                st.write(transcript)
 
-                    st.write("**Your spoken message:**")
-                    st.write(recognized_text)
+                st.session_state.last_audio_hash = audio_hash
 
-                    chat_with_aina(recognized_text)
+                chat_with_aina(transcript)
 
             except Exception as error:
-                st.error(f"Voice assistant error: {error}")
 
-    else:
-        st.info("This voice recording has already been processed.")
+                st.error(
+                    f"Voice processing error: {error}"
+                )
+
+
+# -----------------------------
+# CLEAR CHAT
+# -----------------------------
+
+st.divider()
+
+if st.button("🗑️ Clear Chat History"):
+
+    st.session_state.chat_history = []
+    st.session_state.last_audio_hash = None
+    st.session_state.aina_audio = None
+
+    st.rerun()
