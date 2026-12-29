@@ -31,7 +31,7 @@ If I ask to create a resume for a role or paste a job description, give ATS matc
     if audio:
         parts.append(types.Part.from_bytes(data=audio, mime_type="audio/wav"))
         parts[0] += "\nListen to my voice message and reply to it."
-    return client.models.generate_content(model="gemini-2.5-flash", contents=parts).text
+    return client.models.generate_content(model="gemini-3.8-flash", contents=parts).text
 
 def speak(text):
     lang = "ta" if any("\u0b80" <= c <= "\u0bff" for c in text) else "en"
